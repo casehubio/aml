@@ -63,7 +63,8 @@ public class AmlTrustScoreSeeder {
                         ws.beta(),
                         ws.alpha(),
                         ws.beta(),
-                        Instant.now());
+                        Instant.now(),
+                        null, null, null);
             }
         }
     }
