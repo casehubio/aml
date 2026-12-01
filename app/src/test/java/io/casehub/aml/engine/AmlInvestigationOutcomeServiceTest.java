@@ -393,6 +393,9 @@ class AmlInvestigationOutcomeServiceTest {
             }
 
             @Override
+            public void remove(UUID caseId) {}
+
+            @Override
             public void clear() {}
 
             @Override

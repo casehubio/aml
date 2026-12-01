@@ -83,6 +83,7 @@ class InvestigationStallDetectorTest {
         @Override public CaseInstance get(UUID id) {
             return instances.stream().filter(i -> id.equals(i.getUuid())).findFirst().orElse(null);
         }
+        @Override public void remove(UUID caseId) { instances.removeIf(i -> caseId.equals(i.getUuid())); }
         @Override public void clear() { instances.clear(); }
         @Override public List<CaseInstance> getAll() { return List.copyOf(instances); }
     }
