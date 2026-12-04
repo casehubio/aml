@@ -148,8 +148,7 @@ class AmlInvestigationGatesServiceTest {
 
         WorkItem workItem = workItemService.create(request);
 
-        // Approve the gate
-        workItemService.claim(workItem.id(), "test-mlro");
+        // Approve the gate — work item is auto-assigned when single candidateUser
         workItemService.start(workItem.id(), "test-mlro");
         workItemService.complete(workItem.id(), "test-mlro", "approved", "approve");
 
@@ -185,8 +184,7 @@ class AmlInvestigationGatesServiceTest {
 
         WorkItem workItem = workItemService.create(request);
 
-        // Reject the gate
-        workItemService.claim(workItem.id(), "test-compliance");
+        // Reject the gate — work item is auto-assigned when single candidateUser
         workItemService.start(workItem.id(), "test-compliance");
         workItemService.reject(workItem.id(), "test-compliance", "Insufficient evidence", "reject");
 
