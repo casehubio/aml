@@ -1,6 +1,7 @@
 package io.casehub.aml.engine;
 
 import io.casehub.api.engine.CaseHubRuntime;
+import io.casehub.engine.common.internal.model.CaseNotFoundException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
@@ -30,13 +31,8 @@ public class AmlInvestigationPriorContextService {
                 throw new NotFoundException("Investigation not found or has no prior context: " + caseId);
             }
             return (Map<String, Object>) result;
-        } catch (NotFoundException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            if (e.getMessage() != null && e.getMessage().contains("Case instance not found")) {
-                throw new NotFoundException("Investigation not found: " + caseId);
-            }
-            throw e;
+        } catch (CaseNotFoundException e) {
+            throw new NotFoundException("Investigation not found: " + caseId);
         }
     }
 }
