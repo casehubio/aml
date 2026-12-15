@@ -31,8 +31,16 @@ public class AmlInvestigationPriorContextService {
                 throw new NotFoundException("Investigation not found or has no prior context: " + caseId);
             }
             return (Map<String, Object>) result;
+        } catch (NotFoundException e) {
+            throw e;
         } catch (CaseNotFoundException e) {
             throw new NotFoundException("Investigation not found: " + caseId);
+        } catch (RuntimeException e) {
+            // Engine builds before engine#1393 signal a missing case only by message text.
+            if (e.getMessage() != null && e.getMessage().contains("Case instance not found")) {
+                throw new NotFoundException("Investigation not found: " + caseId);
+            }
+            throw e;
         }
     }
 }
