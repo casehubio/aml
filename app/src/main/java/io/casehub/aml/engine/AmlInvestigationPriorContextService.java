@@ -33,7 +33,7 @@ public class AmlInvestigationPriorContextService {
         } catch (NotFoundException e) {
             throw e;
         } catch (RuntimeException e) {
-            if (e.getMessage() != null && e.getMessage().contains("Case instance not found")) {
+            if (e.getMessage() != null && (e.getMessage().contains("Case not found") || e.getMessage().contains("Case instance not found"))) {
                 throw new NotFoundException("Investigation not found: " + caseId);
             }
             throw e;
