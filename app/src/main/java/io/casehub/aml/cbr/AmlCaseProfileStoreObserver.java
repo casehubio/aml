@@ -19,7 +19,7 @@ import io.casehub.api.spi.CaseOutcomeEvent;
 import io.casehub.api.spi.CaseOutcomeObserver;
 import io.casehub.engine.common.internal.model.PlanItemRecord;
 import io.casehub.engine.common.spi.CaseDefinitionRegistry;
-import io.casehub.engine.common.spi.PlanItemStore;
+import io.casehub.engine.common.spi.PlanModelStore;
 import io.casehub.ledger.api.model.LedgerEntryType;
 import io.casehub.ledger.api.spi.LedgerEntryRepository;
 import io.casehub.neocortex.memory.cbr.CbrRecordStore;
@@ -61,7 +61,7 @@ public class AmlCaseProfileStoreObserver implements CaseOutcomeObserver {
     @Inject
     LedgerEntryRepository  ledgerRepository;
     @Inject
-    PlanItemStore          planItemStore;
+    PlanModelStore          planItemStore;
     @Inject
     CaseDefinitionRegistry registry;
     @Inject
