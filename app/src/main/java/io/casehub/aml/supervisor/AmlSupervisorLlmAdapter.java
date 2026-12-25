@@ -6,55 +6,44 @@ import io.casehub.api.engine.PlanExecutionContext;
 import io.casehub.api.model.Binding;
 import io.casehub.engine.planning.plan.CasePlanModel;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.enterprise.inject.Instance;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.NoOpAgentProvider;
-import java.time.Duration;
+import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Uses the configured platform agent backend and credentials. The legacy
- * {@code casehub.aml.supervisor.api-key} setting no longer creates a private Anthropic client.
- */
 @ApplicationScoped
 public class AmlSupervisorLlmAdapter {
 
     private static final Pattern JSON_FENCE =
             Pattern.compile("```(?:json)?\\s*\\n(\\{.*?})\\s*\\n```", Pattern.DOTALL);
 
-    private final AgentProvider agentProvider;
-    private final String modelName;
-    private static final Duration TIMEOUT = Duration.ofSeconds(120);
-    private final ObjectMapper objectMapper;
+    private final dev.langchain4j.model.chat.ChatModel chatModel;
+    private final String                               modelName;
+    private final ObjectMapper                         objectMapper;
 
     @Inject
     public AmlSupervisorLlmAdapter(
             ObjectMapper objectMapper,
-            Instance<AgentProvider> providers,
+            Instance<dev.langchain4j.model.chat.ChatModel> chatModels,
             @ConfigProperty(name = "casehub.aml.supervisor.model", defaultValue = "claude-sonnet-4-20250514") String modelName) {
-        this(providers.isResolvable() && !(providers.get() instanceof NoOpAgentProvider)
-                ? providers.get() : null, objectMapper, modelName);
+        this(chatModels.isResolvable() ? chatModels.get() : null, objectMapper, modelName);
     }
 
-    AmlSupervisorLlmAdapter(AgentProvider provider, ObjectMapper objectMapper) {
-        this(provider, objectMapper, "claude-sonnet-4-20250514");
+    AmlSupervisorLlmAdapter(dev.langchain4j.model.chat.ChatModel chatModel, ObjectMapper objectMapper) {
+        this(chatModel, objectMapper, "claude-sonnet-4-20250514");
     }
 
-    private AmlSupervisorLlmAdapter(AgentProvider provider, ObjectMapper objectMapper, String modelName) {
-        this.agentProvider = provider;
+    private AmlSupervisorLlmAdapter(dev.langchain4j.model.chat.ChatModel chatModel, ObjectMapper objectMapper, String modelName) {
+        this.chatModel    = chatModel;
         this.objectMapper = objectMapper;
-        this.modelName = modelName;
+        this.modelName    = modelName;
     }
 
     public boolean isAvailable() {
-        return agentProvider != null;
+        return chatModel != null;
     }
 
     public SupervisorDecision consult(
@@ -109,7 +98,8 @@ public class AmlSupervisorLlmAdapter {
                   {"selectedBindings": ["name1"], "suppressedBindings": ["name2"], \
                   "rationale": "brief explanation", "earlyTermination": false}
                   """);
-        return sb.toString();}
+        return sb.toString();
+    }
 
     private String projectCaseContext(CaseContext ctx) {
         if (ctx == null || ctx.asJsonNode() == null) {return "Empty\n";}
@@ -142,7 +132,8 @@ public class AmlSupervisorLlmAdapter {
         }
 
         if (sb.isEmpty()) {sb.append("No specialist findings yet.\n");}
-        return sb.toString();}
+        return sb.toString();
+    }
 
     private void appendIfPresent(StringBuilder sb, com.fasterxml.jackson.databind.JsonNode node,
                                  String field) {
@@ -158,19 +149,17 @@ public class AmlSupervisorLlmAdapter {
 
     SupervisorDecision callLlm(String prompt) {
         try {
-            var config = AgentSessionConfig.of(
-                    "You are an AML investigation supervisor. Respond with JSON only.", prompt, TIMEOUT)
-                    .withModel(modelName);
-            var events = agentProvider.invoke(config).collect().asList().await().atMost(TIMEOUT);
-            var text = new StringBuilder();
-            for (var event : events) {
-                if (event instanceof AgentEvent.TextDelta delta) {
-                    text.append(delta.text());
-                } else if (event instanceof AgentEvent.InvocationComplete complete && complete.isError()) {
-                    throw new InvalidSupervisorResponseException("Agent invocation reported an error");
-                }
+            String systemPrompt = "You are an AML investigation supervisor. Respond with JSON only.";
+            var    messages     = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+            messages.add(dev.langchain4j.data.message.SystemMessage.from(systemPrompt));
+            messages.add(dev.langchain4j.data.message.UserMessage.from(prompt));
+            var response = chatModel.chat(
+                    dev.langchain4j.model.chat.request.ChatRequest.builder().messages(messages).modelName(modelName).build());
+            String text = response.aiMessage().text();
+            if (text == null || text.isBlank()) {
+                throw new InvalidSupervisorResponseException("Empty LLM response");
             }
-            String json = extractJsonBlock(text.toString());
+            String json = extractJsonBlock(text);
             return objectMapper.readValue(json, SupervisorDecision.class);
         } catch (InvalidSupervisorResponseException e) {
             throw e;
@@ -185,9 +174,9 @@ public class AmlSupervisorLlmAdapter {
             throw new InvalidSupervisorResponseException("Empty LLM response");
         }
         Matcher m = JSON_FENCE.matcher(text);
-        if (m.find()) return m.group(1);
+        if (m.find()) {return m.group(1);}
         String trimmed = text.trim();
-        if (trimmed.startsWith("{")) return trimmed;
+        if (trimmed.startsWith("{")) {return trimmed;}
         throw new InvalidSupervisorResponseException(
                 "No JSON block found in LLM response");
     }
