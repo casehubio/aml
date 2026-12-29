@@ -1,11 +1,10 @@
 package io.casehub.aml.supervisor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.NoOpAgentProvider;
-import jakarta.enterprise.inject.Instance;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.casehub.api.context.CaseContext;
 import io.casehub.api.engine.PlanExecutionContext;
 import org.junit.jupiter.api.Test;
@@ -25,41 +24,29 @@ class AmlSupervisorLlmAdapterTest {
 
     @Test
     void isAvailable_true_when_provider_present() {
-        var adapter = createAdapter(mockProvider());
+        var adapter = createAdapter(stubChatModel("{}"));
         assertThat(adapter.isAvailable()).isTrue();
     }
 
     @Test
     void isAvailable_false_when_no_provider() {
-        var adapter = new AmlSupervisorLlmAdapter((AgentProvider) null, objectMapper);
+        var adapter = new AmlSupervisorLlmAdapter((ChatModel) null, objectMapper);
         assertThat(adapter.isAvailable()).isFalse();
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void isAvailable_false_for_platform_noop() {
-        Instance<AgentProvider> providers = mock(Instance.class);
-        when(providers.isResolvable()).thenReturn(true);
-        when(providers.get()).thenReturn(new NoOpAgentProvider());
-        var adapter = new AmlSupervisorLlmAdapter(objectMapper, providers, "test-model");
-        assertThat(adapter.isAvailable()).isFalse();
+    void consult_throws_on_empty_response() {
+        var adapter = createAdapter(stubChatModel(""));
+        assertThatThrownBy(() -> adapter.consult(null, null, List.of()))
+                .isInstanceOf(InvalidSupervisorResponseException.class);
     }
 
     @Test
-    void consult_rejects_error_completion() {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any())).thenReturn(Multi.createFrom().item(
-                new AgentEvent.InvocationComplete(0, 0, 0, 0, 0, null, 0, 0, null, 0, true, null, null)));
-        assertThatThrownBy(() -> createAdapter(provider).consult(null, null, List.of()))
-                .isInstanceOf(InvalidSupervisorResponseException.class)
-                .hasMessageContaining("reported an error");
-    }
-
-    @Test
-    void consult_propagates_stream_failure() {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any())).thenReturn(Multi.createFrom().failure(new IllegalStateException("backend failed")));
-        assertThatThrownBy(() -> createAdapter(provider).consult(null, null, List.of()))
+    void consult_throws_on_chat_failure() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("backend failed"));
+        var adapter = createAdapter(chatModel);
+        assertThatThrownBy(() -> adapter.consult(null, null, List.of()))
                 .isInstanceOf(InvalidSupervisorResponseException.class)
                 .hasMessageContaining("backend failed");
     }
@@ -72,7 +59,7 @@ class AmlSupervisorLlmAdapterTest {
                  "rationale": "pattern first",
                  "earlyTermination": false}
                 """;
-        var adapter = createAdapter(mockProviderReturning(json));
+        var adapter = createAdapter(stubChatModel(json));
         var decision = adapter.consult(null, null, List.of());
         assertThat(decision.selectedBindings()).containsExactly("pattern-analysis");
         assertThat(decision.suppressedBindings()).containsExactly("osint-screening");
@@ -90,7 +77,7 @@ class AmlSupervisorLlmAdapterTest {
                  "earlyTermination": true}
                 ```
                 """;
-        var adapter = createAdapter(mockProviderReturning(response));
+        var adapter = createAdapter(stubChatModel(response));
         var decision = adapter.consult(null, null, List.of());
         assertThat(decision.earlyTermination()).isTrue();
         assertThat(decision.selectedBindings()).containsExactly("investigation-triage");
@@ -98,14 +85,14 @@ class AmlSupervisorLlmAdapterTest {
 
     @Test
     void consult_throws_on_malformed_json() {
-        var adapter = createAdapter(mockProviderReturning("not json at all"));
+        var adapter = createAdapter(stubChatModel("not json at all"));
         assertThatThrownBy(() -> adapter.consult(null, null, List.of()))
                 .isInstanceOf(InvalidSupervisorResponseException.class);
     }
 
     @Test
     void consult_throws_on_empty_response() {
-        var adapter = createAdapter(mockProviderReturning(""));
+        var adapter = createAdapter(stubChatModel(""));
         assertThatThrownBy(() -> adapter.consult(null, null, List.of()))
                 .isInstanceOf(InvalidSupervisorResponseException.class);
     }
@@ -145,7 +132,7 @@ class AmlSupervisorLlmAdapterTest {
         var ctx     = mockCaseContext(node);
         var execCtx = new PlanExecutionContext(java.util.UUID.randomUUID(), null, ctx, null, null, null, null, null);
 
-        var    adapter = createAdapter(mockProvider());
+        var    adapter = createAdapter(stubChatModel("{}"));
         String prompt  = adapter.buildPrompt(null, execCtx, List.of());
 
         assertThat(prompt).contains("## Rejection Context");
@@ -167,7 +154,7 @@ class AmlSupervisorLlmAdapterTest {
         var ctx     = mockCaseContext(node);
         var execCtx = new PlanExecutionContext(java.util.UUID.randomUUID(), null, ctx, null, null, null, null, null);
 
-        var    adapter = createAdapter(mockProvider());
+        var    adapter = createAdapter(stubChatModel("{}"));
         String prompt  = adapter.buildPrompt(null, execCtx, List.of());
 
         assertThat(prompt).contains("## Senior Analyst Review");
@@ -184,7 +171,7 @@ class AmlSupervisorLlmAdapterTest {
         var ctx     = mockCaseContext(node);
         var execCtx = new PlanExecutionContext(java.util.UUID.randomUUID(), null, ctx, null, null, null, null, null);
 
-        var    adapter = createAdapter(mockProvider());
+        var    adapter = createAdapter(stubChatModel("{}"));
         String prompt  = adapter.buildPrompt(null, execCtx, List.of());
 
         assertThat(prompt).contains("rejection routing");
@@ -199,7 +186,7 @@ class AmlSupervisorLlmAdapterTest {
         var ctx     = mockCaseContext(node);
         var execCtx = new PlanExecutionContext(java.util.UUID.randomUUID(), null, ctx, null, null, null, null, null);
 
-        var    adapter = createAdapter(mockProvider());
+        var    adapter = createAdapter(stubChatModel("{}"));
         String prompt  = adapter.buildPrompt(null, execCtx, List.of());
 
         assertThat(prompt).doesNotContain("## Rejection Context");
@@ -208,22 +195,19 @@ class AmlSupervisorLlmAdapterTest {
     }
 
 
-    private AgentProvider mockProvider() {
-        return mockProviderReturning(
-                "{\"selectedBindings\":[\"a\"],\"suppressedBindings\":[],\"rationale\":\"r\",\"earlyTermination\":false}");
+    private ChatModel stubChatModel(String responseText) {
+        return new ChatModel() {
+            @Override
+            public ChatResponse chat(ChatRequest request) {
+                return ChatResponse.builder()
+                        .aiMessage(AiMessage.from(responseText))
+                        .build();
+            }
+        };
     }
 
-    private AgentProvider mockProviderReturning(String text) {
-        AgentProvider provider = mock(AgentProvider.class);
-        int midpoint = text.length() / 2;
-        when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta(text.substring(0, midpoint)),
-                new AgentEvent.TextDelta(text.substring(midpoint))));
-        return provider;
-    }
-
-    private AmlSupervisorLlmAdapter createAdapter(AgentProvider provider) {
-        return new AmlSupervisorLlmAdapter(provider, objectMapper);
+    private AmlSupervisorLlmAdapter createAdapter(ChatModel chatModel) {
+        return new AmlSupervisorLlmAdapter(chatModel, objectMapper);
     }
 
     private CaseContext mockCaseContext(com.fasterxml.jackson.databind.JsonNode node) {
