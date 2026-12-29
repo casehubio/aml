@@ -114,6 +114,11 @@
     <!-- Versions explicit until parent#65 adds these to BOM dependencyManagement -->
     <dependency>
       <groupId>io.casehub</groupId>
+      <artifactId>casehub-coordination-api</artifactId>
+      <version>${casehub.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.casehub</groupId>
       <artifactId>casehub-engine</artifactId>
       <version>${casehub.version}</version>
     </dependency>
