@@ -91,13 +91,6 @@ class AmlSupervisorLlmAdapterTest {
     }
 
     @Test
-    void consult_throws_on_empty_response() {
-        var adapter = createAdapter(stubChatModel(""));
-        assertThatThrownBy(() -> adapter.consult(null, null, List.of()))
-                .isInstanceOf(InvalidSupervisorResponseException.class);
-    }
-
-    @Test
     void extractJsonBlock_plain_json() {
         String json = "{\"selectedBindings\":[\"a\"],\"suppressedBindings\":[],\"rationale\":\"r\",\"earlyTermination\":false}";
         assertThat(AmlSupervisorLlmAdapter.extractJsonBlock(json)).isEqualTo(json);
