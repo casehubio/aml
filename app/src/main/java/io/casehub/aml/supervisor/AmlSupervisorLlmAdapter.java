@@ -43,7 +43,8 @@ public class AmlSupervisorLlmAdapter {
     }
 
     public boolean isAvailable() {
-        return chatModel != null;
+        return chatModel != null
+                && !(chatModel instanceof io.casehub.platform.agent.NoOpChatModel);
     }
 
     public SupervisorDecision consult(
